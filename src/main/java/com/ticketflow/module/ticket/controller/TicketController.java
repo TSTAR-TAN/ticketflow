@@ -1,0 +1,74 @@
+package com.ticketflow.module.ticket.controller;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ticketflow.common.Result;
+import com.ticketflow.module.ticket.dto.AddCommentRequest;
+import com.ticketflow.module.ticket.dto.CreateTicketRequest;
+import com.ticketflow.module.ticket.dto.TransitionTicketRequest;
+import com.ticketflow.module.ticket.entity.Ticket;
+import com.ticketflow.module.ticket.entity.TicketComment;
+import com.ticketflow.module.ticket.enums.TicketPriority;
+import com.ticketflow.module.ticket.enums.TicketStatus;
+import com.ticketflow.module.ticket.service.TicketService;
+import com.ticketflow.module.ticket.vo.TicketDetailVO;
+import com.ticketflow.security.RequireRole;
+import com.ticketflow.security.UserRole;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+@Tag(name = "工单核心管理")
+@RestController
+@RequestMapping("/api/tickets")
+@RequiredArgsConstructor
+public class TicketController {
+
+    private final TicketService ticketService;
+
+    @Operation(summary = "提交新工单（触发责任链校验与 SLA 绑定）")
+    @PostMapping
+    public Result<Ticket> create(@Valid @RequestBody CreateTicketRequest req) {
+        return Result.ok(ticketService.create(req));
+    }
+
+    @Operation(summary = "分页查询工单列表")
+    @GetMapping
+    public Result<Page<Ticket>> list(
+            @RequestParam(required = false) TicketStatus status,
+            @RequestParam(required = false) TicketPriority priority,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "10") int pageSize) {
+        return Result.ok(ticketService.pageList(status, priority, pageNum, pageSize));
+    }
+
+    @Operation(summary = "查询工单详情（含审计流水与评论）")
+    @GetMapping("/{id}")
+    public Result<TicketDetailVO> detail(@PathVariable Long id) {
+        return Result.ok(ticketService.detail(id));
+    }
+
+    @Operation(summary = "坐席抢单受理（含乐观锁防重）")
+    @RequireRole({UserRole.AGENT, UserRole.ADMIN})
+    @PostMapping("/{id}/grab")
+    public Result<Ticket> grab(@PathVariable Long id) {
+        return Result.ok(ticketService.grab(id));
+    }
+
+    @Operation(summary = "工单状态流转（RESOLVE / CONFIRM / REOPEN / CLOSE / ESCALATE）")
+    @PostMapping("/{id}/transition")
+    public Result<Ticket> transition(
+            @PathVariable Long id,
+            @Valid @RequestBody TransitionTicketRequest req) {
+        return Result.ok(ticketService.transition(id, req));
+    }
+
+    @Operation(summary = "添加工单评论/内部备注")
+    @PostMapping("/{id}/comments")
+    public Result<TicketComment> addComment(
+            @PathVariable Long id,
+            @Valid @RequestBody AddCommentRequest req) {
+        return Result.ok(ticketService.addComment(id, req));
+    }
+}
