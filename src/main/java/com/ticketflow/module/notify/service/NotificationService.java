@@ -17,8 +17,10 @@ public class NotificationService {
     private final NotificationMapper notificationMapper;
 
     public Page<Notification> myNotifications(int pageNum, int pageSize) {
+        int safePageNum = Math.max(1, pageNum);
+        int safePageSize = Math.max(1, Math.min(pageSize, 100));
         Long userId = LoginUserContext.getUserId();
-        return notificationMapper.selectPage(new Page<>(pageNum, pageSize),
+        return notificationMapper.selectPage(new Page<>(safePageNum, safePageSize),
                 new LambdaQueryWrapper<Notification>()
                         .eq(Notification::getUserId, userId)
                         .orderByDesc(Notification::getId));

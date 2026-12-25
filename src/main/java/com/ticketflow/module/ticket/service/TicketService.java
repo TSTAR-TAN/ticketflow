@@ -84,6 +84,8 @@ public class TicketService {
     }
 
     public Page<Ticket> pageList(TicketStatus status, TicketPriority priority, int pageNum, int pageSize) {
+        int safePageNum = Math.max(1, pageNum);
+        int safePageSize = Math.max(1, Math.min(pageSize, 100));
         LoginUser operator = requireLoginUser();
         LambdaQueryWrapper<Ticket> wrapper = new LambdaQueryWrapper<>();
         if (operator.getRole() == UserRole.USER) {
@@ -96,7 +98,7 @@ public class TicketService {
             wrapper.eq(Ticket::getPriority, priority);
         }
         wrapper.orderByDesc(Ticket::getId);
-        return ticketMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
+        return ticketMapper.selectPage(new Page<>(safePageNum, safePageSize), wrapper);
     }
 
     public TicketDetailVO detail(Long ticketId) {
@@ -187,7 +189,10 @@ public class TicketService {
         if (candidates.isEmpty()) {
             throw new BizException(ErrorCode.BAD_REQUEST, "当前没有可用的在线坐席");
         }
-        AssignStrategy strategy = assignStrategyFactory.get(req.getStrategyType());
+        AssignStrategyType strategyType = req.getStrategyType() == null
+                ? AssignStrategyType.LEAST_LOAD
+                : req.getStrategyType();
+        AssignStrategy strategy = assignStrategyFactory.get(strategyType);
         return strategy.selectAssignee(ticket, candidates);
     }
 
@@ -230,6 +235,9 @@ public class TicketService {
         LoginUser operator = requireLoginUser();
         Ticket ticket = requireTicket(ticketId);
         checkReadPermission(ticket, operator);
+        if (ticket.getStatus() == TicketStatus.CLOSED) {
+            throw new BizException(ErrorCode.CONFLICT, "已关闭工单不允许继续评论");
+        }
 
         int isInternal = (operator.getRole() != UserRole.USER && Boolean.TRUE.equals(req.getIsInternal())) ? 1 : 0;
 
