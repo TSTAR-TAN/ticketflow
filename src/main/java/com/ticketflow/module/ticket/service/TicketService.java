@@ -4,10 +4,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ticketflow.common.BizException;
 import com.ticketflow.common.ErrorCode;
+import com.ticketflow.module.auth.entity.User;
+import com.ticketflow.module.auth.mapper.UserMapper;
+import com.ticketflow.module.notify.enums.NotifyChannel;
+import com.ticketflow.module.notify.strategy.NotifyStrategyFactory;
 import com.ticketflow.module.sla.entity.SlaPolicy;
 import com.ticketflow.module.ticket.chain.TicketSubmitChain;
 import com.ticketflow.module.ticket.chain.TicketSubmitContext;
 import com.ticketflow.module.ticket.dto.AddCommentRequest;
+import com.ticketflow.module.ticket.dto.AssignTicketRequest;
 import com.ticketflow.module.ticket.dto.CreateTicketRequest;
 import com.ticketflow.module.ticket.dto.TransitionTicketRequest;
 import com.ticketflow.module.ticket.entity.Ticket;
@@ -20,6 +25,8 @@ import com.ticketflow.module.ticket.mapper.TicketCommentMapper;
 import com.ticketflow.module.ticket.mapper.TicketEventMapper;
 import com.ticketflow.module.ticket.mapper.TicketMapper;
 import com.ticketflow.module.ticket.state.TicketStateMachine;
+import com.ticketflow.module.ticket.strategy.AssignStrategy;
+import com.ticketflow.module.ticket.strategy.AssignStrategyFactory;
 import com.ticketflow.module.ticket.vo.TicketDetailVO;
 import com.ticketflow.security.LoginUser;
 import com.ticketflow.security.LoginUserContext;
@@ -42,8 +49,11 @@ public class TicketService {
     private final TicketMapper ticketMapper;
     private final TicketEventMapper ticketEventMapper;
     private final TicketCommentMapper ticketCommentMapper;
+    private final UserMapper userMapper;
     private final TicketSubmitChain ticketSubmitChain;
     private final TicketStateMachine stateMachine;
+    private final AssignStrategyFactory assignStrategyFactory;
+    private final NotifyStrategyFactory notifyStrategyFactory;
 
     @Transactional(rollbackFor = Exception.class)
     public Ticket create(CreateTicketRequest req) {
@@ -128,7 +138,57 @@ public class TicketService {
         updateWithOptimisticLock(ticket);
 
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.GRAB, fromStatus, toStatus, "坐席抢单受理");
+        notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
+                "工单已被受理", "您的工单 [" + ticket.getTicketNo() + "] 已被坐席接单处理");
         return ticket;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Ticket assign(Long ticketId, AssignTicketRequest req) {
+        LoginUser operator = requireLoginUser();
+        Ticket ticket = requireTicket(ticketId);
+        User targetAssignee = resolveTargetAssignee(ticket, req);
+
+        TicketStatus fromStatus = ticket.getStatus();
+        TicketStatus toStatus = stateMachine.nextStatus(ticket, TicketAction.ASSIGN, operator);
+
+        ticket.setStatus(toStatus);
+        ticket.setAssigneeId(targetAssignee.getId());
+        if (ticket.getRespondedAt() == null) {
+            ticket.setRespondedAt(LocalDateTime.now());
+        }
+        updateWithOptimisticLock(ticket);
+
+        String remark = req.getAssigneeId() != null
+                ? "管理员手动指派给: " + targetAssignee.getNickname()
+                : "策略 [" + req.getStrategyType() + "] 自动分派给: " + targetAssignee.getNickname();
+        recordEvent(ticket.getId(), operator.getUserId(), TicketAction.ASSIGN, fromStatus, toStatus, remark);
+
+        notifyStrategyFactory.send(NotifyChannel.IN_APP, targetAssignee.getId(), ticket.getId(),
+                "新工单分派通知", "您有一张新分派的工单 [" + ticket.getTicketNo() + "]：" + ticket.getTitle());
+        notifyStrategyFactory.send(NotifyChannel.EMAIL, targetAssignee.getId(), ticket.getId(),
+                "新工单分派通知", "工单号: " + ticket.getTicketNo());
+        return ticket;
+    }
+
+    private User resolveTargetAssignee(Ticket ticket, AssignTicketRequest req) {
+        if (req.getAssigneeId() != null) {
+            User user = userMapper.selectById(req.getAssigneeId());
+            if (user == null || user.getStatus() == null || user.getStatus() != 1
+                    || user.getRole() == UserRole.USER) {
+                throw new BizException(ErrorCode.BAD_REQUEST, "目标处理人不存在或非有效坐席");
+            }
+            return user;
+        }
+        // 自动分派候选池仅包含启用状态的一线坐席（AGENT），避免管理员被自动派单
+        List<User> candidates = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .eq(User::getRole, UserRole.AGENT)
+                .eq(User::getStatus, 1));
+        if (candidates.isEmpty()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "当前没有可用的在线坐席");
+        }
+        AssignStrategy strategy = assignStrategyFactory.get(req.getStrategyType());
+        return strategy.selectAssignee(ticket, candidates);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -152,7 +212,18 @@ public class TicketService {
         updateWithOptimisticLock(ticket);
 
         recordEvent(ticket.getId(), operator.getUserId(), req.getAction(), fromStatus, toStatus, req.getRemark());
+        sendTransitionNotification(ticket, req.getAction());
         return ticket;
+    }
+
+    private void sendTransitionNotification(Ticket ticket, TicketAction action) {
+        if (action == TicketAction.RESOLVE) {
+            notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
+                    "工单待确认", "您的工单 [" + ticket.getTicketNo() + "] 已处理完成，请确认结果");
+        } else if (action == TicketAction.REOPEN && ticket.getAssigneeId() != null) {
+            notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getAssigneeId(), ticket.getId(),
+                    "工单被重开", "工单 [" + ticket.getTicketNo() + "] 已被提单人打回重开，请及时跟进");
+        }
     }
 
     public TicketComment addComment(Long ticketId, AddCommentRequest req) {

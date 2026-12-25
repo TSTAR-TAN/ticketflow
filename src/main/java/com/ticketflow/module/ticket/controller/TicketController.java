@@ -3,6 +3,7 @@ package com.ticketflow.module.ticket.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ticketflow.common.Result;
 import com.ticketflow.module.ticket.dto.AddCommentRequest;
+import com.ticketflow.module.ticket.dto.AssignTicketRequest;
 import com.ticketflow.module.ticket.dto.CreateTicketRequest;
 import com.ticketflow.module.ticket.dto.TransitionTicketRequest;
 import com.ticketflow.module.ticket.entity.Ticket;
@@ -54,6 +55,15 @@ public class TicketController {
     @PostMapping("/{id}/grab")
     public Result<Ticket> grab(@PathVariable Long id) {
         return Result.ok(ticketService.grab(id));
+    }
+
+    @Operation(summary = "管理员指派或策略自动分派工单")
+    @RequireRole(UserRole.ADMIN)
+    @PostMapping("/{id}/assign")
+    public Result<Ticket> assign(
+            @PathVariable Long id,
+            @RequestBody(required = false) AssignTicketRequest req) {
+        return Result.ok(ticketService.assign(id, req == null ? new AssignTicketRequest() : req));
     }
 
     @Operation(summary = "工单状态流转（RESOLVE / CONFIRM / REOPEN / CLOSE / ESCALATE）")
