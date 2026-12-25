@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ticketflow.module.stats.mapper.StatsMapper">
+
+    <select id="selectAgentPerformance" resultType="com.ticketflow.module.stats.vo.AgentStatsVO">
+        SELECT
+            u.id AS agentId,
+            u.nickname AS nickname,
+            COUNT(t.id) AS totalHandled,
+            COALESCE(SUM(CASE WHEN t.status IN ('RESOLVED', 'CLOSED') THEN 1 ELSE 0 END), 0) AS resolvedCount,
+            COALESCE(SUM(CASE WHEN t.responded_at IS NOT NULL AND t.responded_at &lt;= t.first_response_due_at THEN 1 ELSE 0 END), 0) AS slaMetCount,
+            CASE
+                WHEN COUNT(t.id) = 0 THEN 0.00
+                ELSE ROUND(
+                    SUM(CASE WHEN t.responded_at IS NOT NULL AND t.responded_at &lt;= t.first_response_due_at THEN 1 ELSE 0 END) * 100.0 / COUNT(t.id),
+                    2
+                )
+            END AS slaComplianceRate,
+            ROUND(
+                COALESCE(AVG(CASE WHEN t.responded_at IS NOT NULL THEN TIMESTAMPDIFF(MINUTE, t.created_at, t.responded_at) END), 0),
+                2
+            ) AS avgFirstResponseMinutes
+        FROM t_user u
+        LEFT JOIN t_ticket t
+            ON u.id = t.assignee_id
+            AND t.is_deleted = 0
+            AND t.created_at >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+        WHERE u.role IN ('AGENT', 'ADMIN')
+          AND u.status = 1
+        GROUP BY u.id, u.nickname
+        ORDER BY totalHandled DESC, slaComplianceRate DESC
+    </select>
+
+</mapper>
