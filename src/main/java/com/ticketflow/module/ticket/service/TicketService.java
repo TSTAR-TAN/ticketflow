@@ -28,6 +28,7 @@ import com.ticketflow.module.ticket.state.TicketStateMachine;
 import com.ticketflow.module.ticket.strategy.AssignStrategy;
 import com.ticketflow.module.ticket.strategy.AssignStrategyFactory;
 import com.ticketflow.module.ticket.strategy.AssignStrategyType;
+import com.ticketflow.module.ticket.vo.CursorPageVO;
 import com.ticketflow.module.ticket.vo.TicketDetailVO;
 import com.ticketflow.security.LoginUser;
 import com.ticketflow.security.LoginUserContext;
@@ -100,6 +101,19 @@ public class TicketService {
         }
         wrapper.orderByDesc(Ticket::getId);
         return ticketMapper.selectPage(new Page<>(safePageNum, safePageSize), wrapper);
+    }
+
+    public CursorPageVO<Ticket> cursorList(TicketStatus status, TicketPriority priority, Long lastId, int pageSize) {
+        int safePageSize = Math.max(1, Math.min(pageSize, 100));
+        LoginUser operator = requireLoginUser();
+        Long creatorId = operator.getRole() == UserRole.USER ? operator.getUserId() : null;
+
+        // 多查 1 条用来判断 hasMore，避免昂贵的 SELECT COUNT(*)
+        List<Ticket> rows = ticketMapper.selectByCursor(creatorId, status, priority, lastId, safePageSize + 1);
+        boolean hasMore = rows.size() > safePageSize;
+        List<Ticket> records = hasMore ? rows.subList(0, safePageSize) : rows;
+        Long nextCursor = hasMore ? records.get(records.size() - 1).getId() : null;
+        return new CursorPageVO<>(records, nextCursor, hasMore);
     }
 
     public TicketDetailVO detail(Long ticketId) {
