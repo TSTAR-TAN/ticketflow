@@ -27,6 +27,7 @@ import com.ticketflow.module.ticket.mapper.TicketMapper;
 import com.ticketflow.module.ticket.state.TicketStateMachine;
 import com.ticketflow.module.ticket.strategy.AssignStrategy;
 import com.ticketflow.module.ticket.strategy.AssignStrategyFactory;
+import com.ticketflow.module.ticket.strategy.AssignStrategyType;
 import com.ticketflow.module.ticket.vo.TicketDetailVO;
 import com.ticketflow.security.LoginUser;
 import com.ticketflow.security.LoginUserContext;
