@@ -9,6 +9,8 @@ import com.ticketflow.module.auth.mapper.UserMapper;
 import com.ticketflow.module.notify.enums.NotifyChannel;
 import com.ticketflow.module.notify.strategy.NotifyStrategyFactory;
 import com.ticketflow.module.sla.entity.SlaPolicy;
+import com.ticketflow.module.sla.service.SlaMonitorService;
+import com.ticketflow.module.ticket.cache.TicketCacheService;
 import com.ticketflow.module.ticket.chain.TicketSubmitChain;
 import com.ticketflow.module.ticket.chain.TicketSubmitContext;
 import com.ticketflow.module.ticket.dto.AddCommentRequest;
@@ -56,6 +58,8 @@ public class TicketService {
     private final TicketStateMachine stateMachine;
     private final AssignStrategyFactory assignStrategyFactory;
     private final NotifyStrategyFactory notifyStrategyFactory;
+    private final TicketCacheService ticketCacheService;
+    private final SlaMonitorService slaMonitorService;
 
     @Transactional(rollbackFor = Exception.class)
     public Ticket create(CreateTicketRequest req) {
@@ -82,6 +86,7 @@ public class TicketService {
         ticketMapper.insert(ticket);
 
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.CREATE, null, TicketStatus.PENDING, "创建工单");
+        slaMonitorService.trackPendingTicket(ticket);
         return ticket;
     }
 
@@ -118,7 +123,10 @@ public class TicketService {
 
     public TicketDetailVO detail(Long ticketId) {
         LoginUser operator = requireLoginUser();
-        Ticket ticket = requireTicket(ticketId);
+        Ticket ticket = ticketCacheService.getOrLoad(ticketId, () -> ticketMapper.selectById(ticketId));
+        if (ticket == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "工单不存在");
+        }
         checkReadPermission(ticket, operator);
 
         List<TicketEvent> events = ticketEventMapper.selectList(new LambdaQueryWrapper<TicketEvent>()
@@ -153,6 +161,8 @@ public class TicketService {
             ticket.setRespondedAt(LocalDateTime.now());
         }
         updateWithOptimisticLock(ticket);
+        ticketCacheService.evict(ticket.getId());
+        slaMonitorService.untrackPendingTicket(ticket.getId());
 
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.GRAB, fromStatus, toStatus, "坐席抢单受理");
         notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
@@ -175,6 +185,8 @@ public class TicketService {
             ticket.setRespondedAt(LocalDateTime.now());
         }
         updateWithOptimisticLock(ticket);
+        ticketCacheService.evict(ticket.getId());
+        slaMonitorService.untrackPendingTicket(ticket.getId());
 
         String remark = req.getAssigneeId() != null
                 ? "管理员手动指派给: " + targetAssignee.getNickname()
@@ -230,6 +242,10 @@ public class TicketService {
             ticket.setEscalated(1);
         }
         updateWithOptimisticLock(ticket);
+        ticketCacheService.evict(ticket.getId());
+        if (toStatus == TicketStatus.CLOSED) {
+            slaMonitorService.untrackPendingTicket(ticket.getId());
+        }
 
         recordEvent(ticket.getId(), operator.getUserId(), req.getAction(), fromStatus, toStatus, req.getRemark());
         sendTransitionNotification(ticket, req.getAction());

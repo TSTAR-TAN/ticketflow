@@ -2,6 +2,7 @@ package com.ticketflow.module.ticket.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ticketflow.common.Result;
+import com.ticketflow.common.ratelimit.RateLimit;
 import com.ticketflow.module.ticket.dto.AddCommentRequest;
 import com.ticketflow.module.ticket.dto.AssignTicketRequest;
 import com.ticketflow.module.ticket.dto.CreateTicketRequest;
@@ -30,6 +31,7 @@ public class TicketController {
     private final TicketService ticketService;
 
     @Operation(summary = "提交新工单（触发责任链校验与 SLA 绑定）")
+    @RateLimit(key = "ticket:create", max = 10, windowSeconds = 60)
     @PostMapping
     public Result<Ticket> create(@Valid @RequestBody CreateTicketRequest req) {
         return Result.ok(ticketService.create(req));
@@ -86,6 +88,7 @@ public class TicketController {
     }
 
     @Operation(summary = "添加工单评论/内部备注")
+    @RateLimit(key = "ticket:comment", max = 20, windowSeconds = 60)
     @PostMapping("/{id}/comments")
     public Result<TicketComment> addComment(
             @PathVariable Long id,
