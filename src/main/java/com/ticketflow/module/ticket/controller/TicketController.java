@@ -11,6 +11,7 @@ import com.ticketflow.module.ticket.entity.TicketComment;
 import com.ticketflow.module.ticket.enums.TicketPriority;
 import com.ticketflow.module.ticket.enums.TicketStatus;
 import com.ticketflow.module.ticket.service.TicketService;
+import com.ticketflow.module.ticket.vo.CursorPageVO;
 import com.ticketflow.module.ticket.vo.TicketDetailVO;
 import com.ticketflow.security.RequireRole;
 import com.ticketflow.security.UserRole;
@@ -42,6 +43,16 @@ public class TicketController {
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
         return Result.ok(ticketService.pageList(status, priority, pageNum, pageSize));
+    }
+
+    @Operation(summary = "游标深分页查询工单列表（避免 OFFSET 深分页扫描）")
+    @GetMapping("/cursor")
+    public Result<CursorPageVO<Ticket>> cursorList(
+            @RequestParam(required = false) TicketStatus status,
+            @RequestParam(required = false) TicketPriority priority,
+            @RequestParam(required = false) Long lastId,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        return Result.ok(ticketService.cursorList(status, priority, lastId, pageSize));
     }
 
     @Operation(summary = "查询工单详情（含审计流水与评论）")

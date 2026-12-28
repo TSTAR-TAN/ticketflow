@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ticketflow.module.ticket.mapper.TicketMapper">
+
+    <!-- 游标深分页查询：不查大 TEXT 字段 content，按主键 id 倒序扫描，避免 OFFSET 回表 -->
+    <select id="selectByCursor" resultType="com.ticketflow.module.ticket.entity.Ticket">
+        SELECT
+            id, ticket_no, title, category_id, priority, status,
+            creator_id, assignee_id, sla_policy_id,
+            first_response_due_at, resolve_due_at,
+            responded_at, resolved_at, closed_at,
+            escalated, version, is_deleted, created_at, updated_at
+        FROM t_ticket
+        WHERE is_deleted = 0
+        <if test="creatorId != null">
+            AND creator_id = #{creatorId}
+        </if>
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        <if test="priority != null">
+            AND priority = #{priority}
+        </if>
+        <if test="lastId != null">
+            AND id &lt; #{lastId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>
