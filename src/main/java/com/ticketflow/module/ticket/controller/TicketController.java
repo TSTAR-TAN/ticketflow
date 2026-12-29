@@ -11,6 +11,7 @@ import com.ticketflow.module.ticket.entity.Ticket;
 import com.ticketflow.module.ticket.entity.TicketComment;
 import com.ticketflow.module.ticket.enums.TicketPriority;
 import com.ticketflow.module.ticket.enums.TicketStatus;
+import com.ticketflow.module.ticket.service.TicketGrabService;
 import com.ticketflow.module.ticket.service.TicketService;
 import com.ticketflow.module.ticket.vo.CursorPageVO;
 import com.ticketflow.module.ticket.vo.TicketDetailVO;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final TicketGrabService ticketGrabService;
 
     @Operation(summary = "提交新工单（触发责任链校验与 SLA 绑定）")
     @RateLimit(key = "ticket:create", max = 10, windowSeconds = 60)
@@ -63,11 +65,11 @@ public class TicketController {
         return Result.ok(ticketService.detail(id));
     }
 
-    @Operation(summary = "坐席抢单受理（含乐观锁防重）")
+    @Operation(summary = "坐席抢单受理（Redis 分布式锁 + MySQL 乐观锁双重防重）")
     @RequireRole({UserRole.AGENT, UserRole.ADMIN})
     @PostMapping("/{id}/grab")
     public Result<Ticket> grab(@PathVariable Long id) {
-        return Result.ok(ticketService.grab(id));
+        return Result.ok(ticketGrabService.grabWithLock(id));
     }
 
     @Operation(summary = "管理员指派或策略自动分派工单")
