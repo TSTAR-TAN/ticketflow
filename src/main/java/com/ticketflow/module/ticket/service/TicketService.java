@@ -6,8 +6,8 @@ import com.ticketflow.common.BizException;
 import com.ticketflow.common.ErrorCode;
 import com.ticketflow.module.auth.entity.User;
 import com.ticketflow.module.auth.mapper.UserMapper;
+import com.ticketflow.module.mq.producer.TicketMqProducer;
 import com.ticketflow.module.notify.enums.NotifyChannel;
-import com.ticketflow.module.notify.strategy.NotifyStrategyFactory;
 import com.ticketflow.module.sla.entity.SlaPolicy;
 import com.ticketflow.module.sla.service.SlaMonitorService;
 import com.ticketflow.module.ticket.cache.TicketCacheService;
@@ -38,6 +38,8 @@ import com.ticketflow.security.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -57,7 +59,7 @@ public class TicketService {
     private final TicketSubmitChain ticketSubmitChain;
     private final TicketStateMachine stateMachine;
     private final AssignStrategyFactory assignStrategyFactory;
-    private final NotifyStrategyFactory notifyStrategyFactory;
+    private final TicketMqProducer ticketMqProducer;
     private final TicketCacheService ticketCacheService;
     private final SlaMonitorService slaMonitorService;
 
@@ -87,6 +89,8 @@ public class TicketService {
 
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.CREATE, null, TicketStatus.PENDING, "创建工单");
         slaMonitorService.trackPendingTicket(ticket);
+        // 事务提交后再投递延迟消息，避免消费者比数据库 COMMIT 更早读到旧数据
+        runAfterCommit(() -> ticketMqProducer.sendSlaWarnDelay(ticket.getId(), ticket.getTicketNo()));
         return ticket;
     }
 
@@ -165,8 +169,8 @@ public class TicketService {
         slaMonitorService.untrackPendingTicket(ticket.getId());
 
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.GRAB, fromStatus, toStatus, "坐席抢单受理");
-        notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
-                "工单已被受理", "您的工单 [" + ticket.getTicketNo() + "] 已被坐席接单处理");
+        runAfterCommit(() -> ticketMqProducer.sendNotify(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
+                "工单已被受理", "您的工单 [" + ticket.getTicketNo() + "] 已被坐席接单处理"));
         return ticket;
     }
 
@@ -193,10 +197,12 @@ public class TicketService {
                 : "策略 [" + req.getStrategyType() + "] 自动分派给: " + targetAssignee.getNickname();
         recordEvent(ticket.getId(), operator.getUserId(), TicketAction.ASSIGN, fromStatus, toStatus, remark);
 
-        notifyStrategyFactory.send(NotifyChannel.IN_APP, targetAssignee.getId(), ticket.getId(),
-                "新工单分派通知", "您有一张新分派的工单 [" + ticket.getTicketNo() + "]：" + ticket.getTitle());
-        notifyStrategyFactory.send(NotifyChannel.EMAIL, targetAssignee.getId(), ticket.getId(),
-                "新工单分派通知", "工单号: " + ticket.getTicketNo());
+        runAfterCommit(() -> {
+            ticketMqProducer.sendNotify(NotifyChannel.IN_APP, targetAssignee.getId(), ticket.getId(),
+                    "新工单分派通知", "您有一张新分派的工单 [" + ticket.getTicketNo() + "]：" + ticket.getTitle());
+            ticketMqProducer.sendNotify(NotifyChannel.EMAIL, targetAssignee.getId(), ticket.getId(),
+                    "新工单分派通知", "工单号: " + ticket.getTicketNo());
+        });
         return ticket;
     }
 
@@ -249,16 +255,89 @@ public class TicketService {
 
         recordEvent(ticket.getId(), operator.getUserId(), req.getAction(), fromStatus, toStatus, req.getRemark());
         sendTransitionNotification(ticket, req.getAction());
+        if (toStatus == TicketStatus.WAITING_CONFIRM) {
+            runAfterCommit(() -> ticketMqProducer.sendAutoCloseDelay(ticket.getId(), ticket.getTicketNo()));
+        }
         return ticket;
+    }
+
+    /**
+     * 系统自动触发：延迟队列到期时若工单仍处于 PENDING 且无人受理，自动升级为 ESCALATED 并告警管理员
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean autoEscalateIfPending(Long ticketId) {
+        Ticket ticket = ticketMapper.selectById(ticketId);
+        if (ticket == null || ticket.getStatus() != TicketStatus.PENDING || ticket.getAssigneeId() != null) {
+            return false;
+        }
+        TicketStatus fromStatus = ticket.getStatus();
+        TicketStatus toStatus = stateMachine.nextStatus(ticket, TicketAction.ESCALATE, null);
+        ticket.setStatus(toStatus);
+        ticket.setEscalated(1);
+        int rows = ticketMapper.updateById(ticket);
+        if (rows == 0) {
+            return false;
+        }
+        ticketCacheService.evict(ticket.getId());
+        recordEvent(ticket.getId(), 0L, TicketAction.ESCALATE, fromStatus, toStatus, "SLA 超时未响应，系统自动升级");
+
+        List<User> admins = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .eq(User::getRole, UserRole.ADMIN)
+                .eq(User::getStatus, 1));
+        runAfterCommit(() -> {
+            for (User admin : admins) {
+                ticketMqProducer.sendNotify(NotifyChannel.IN_APP, admin.getId(), ticket.getId(),
+                        "SLA 超时升级告警", "工单 [" + ticket.getTicketNo() + "] 超时无人响应，已自动升级为 ESCALATED");
+            }
+        });
+        return true;
+    }
+
+    /**
+     * 系统自动触发：延迟队列到期时若工单仍停留在 WAITING_CONFIRM，自动关单
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean autoCloseIfWaitingConfirm(Long ticketId) {
+        Ticket ticket = ticketMapper.selectById(ticketId);
+        if (ticket == null || ticket.getStatus() != TicketStatus.WAITING_CONFIRM) {
+            return false;
+        }
+        TicketStatus fromStatus = ticket.getStatus();
+        TicketStatus toStatus = stateMachine.nextStatus(ticket, TicketAction.CLOSE, null);
+        ticket.setStatus(toStatus);
+        ticket.setClosedAt(LocalDateTime.now());
+        int rows = ticketMapper.updateById(ticket);
+        if (rows == 0) {
+            return false;
+        }
+        ticketCacheService.evict(ticket.getId());
+        slaMonitorService.untrackPendingTicket(ticket.getId());
+        recordEvent(ticket.getId(), 0L, TicketAction.CLOSE, fromStatus, toStatus, "逾期未确认，系统自动关单");
+        runAfterCommit(() -> ticketMqProducer.sendNotify(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
+                "工单已自动关闭", "您的工单 [" + ticket.getTicketNo() + "] 因逾期未确认已自动关闭"));
+        return true;
     }
 
     private void sendTransitionNotification(Ticket ticket, TicketAction action) {
         if (action == TicketAction.RESOLVE) {
-            notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
-                    "工单待确认", "您的工单 [" + ticket.getTicketNo() + "] 已处理完成，请确认结果");
+            runAfterCommit(() -> ticketMqProducer.sendNotify(NotifyChannel.IN_APP, ticket.getCreatorId(), ticket.getId(),
+                    "工单待确认", "您的工单 [" + ticket.getTicketNo() + "] 已处理完成，请确认结果"));
         } else if (action == TicketAction.REOPEN && ticket.getAssigneeId() != null) {
-            notifyStrategyFactory.send(NotifyChannel.IN_APP, ticket.getAssigneeId(), ticket.getId(),
-                    "工单被重开", "工单 [" + ticket.getTicketNo() + "] 已被提单人打回重开，请及时跟进");
+            runAfterCommit(() -> ticketMqProducer.sendNotify(NotifyChannel.IN_APP, ticket.getAssigneeId(), ticket.getId(),
+                    "工单被重开", "工单 [" + ticket.getTicketNo() + "] 已被提单人打回重开，请及时跟进"));
+        }
+    }
+
+    private void runAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
         }
     }
 
