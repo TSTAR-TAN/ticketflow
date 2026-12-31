@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS t_ticket (
     created_at            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uk_ticket_no (ticket_no),
-    -- 复合筛选高频联合索引（Day 5 做 EXPLAIN 实验重点验证）
+    -- 复合筛选高频联合索引
     KEY idx_status_priority_created (status, priority, created_at),
     KEY idx_assignee_status_created (assignee_id, status, created_at),
     KEY idx_creator_created (creator_id, created_at)

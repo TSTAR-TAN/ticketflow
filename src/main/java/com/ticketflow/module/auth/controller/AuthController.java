@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @Tag(name = "认证与鉴权")
 @RestController
 @RequestMapping("/api/auth")
@@ -39,6 +41,12 @@ public class AuthController {
     @GetMapping("/me")
     public Result<LoginUser> me() {
         return Result.ok(authService.currentUser());
+    }
+
+    @Operation(summary = "获取用户 ID 到昵称的脱敏映射（供前端展示操作人/处理人）")
+    @GetMapping("/users/summary")
+    public Result<Map<Long, String>> userSummary() {
+        return Result.ok(authService.userNicknameMap());
     }
 
     @Operation(summary = "RBAC 权限测试接口（仅 ADMIN 可访问）")

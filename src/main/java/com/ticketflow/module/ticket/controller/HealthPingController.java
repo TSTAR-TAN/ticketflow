@@ -15,7 +15,7 @@ import java.util.Map;
 @RequestMapping("/api")
 public class HealthPingController {
 
-    @Operation(summary = "Day 1 冒烟测试接口")
+    @Operation(summary = "服务健康冒烟检查")
     @GetMapping("/ping")
     public Result<Map<String, Object>> ping() {
         return Result.ok(Map.of(

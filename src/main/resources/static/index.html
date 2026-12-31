@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TicketFlow · 企业级工单流转与 SLA 监控平台</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --sidebar: #0b1120;
+      --sidebar-hover: #1e293b;
+      --sidebar-active: #2563eb;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #94a3b8;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #dcfce7;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --purple: #7c3aed;
+      --purple-soft: #f3e8ff;
+      --radius: 12px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, .08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hidden { display: none !important; }
+
+    /* ---------- Auth Page ---------- */
+    .auth-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 20% 20%, #1e3a8a 0%, #0b1120 55%, #020617 100%);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 36px 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+    }
+    .auth-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .logo-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 17px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, .35);
+    }
+    .auth-title { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+    .auth-sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 20px; }
+    .tech-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+    .tech-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 500;
+    }
+    .auth-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .auth-switch button {
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 7px;
+      padding: 8px;
+      font-weight: 600;
+      box-shadow: none;
+    }
+    .auth-switch button.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+    }
+
+    /* ---------- App Shell ---------- */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 244px;
+      background: var(--sidebar);
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 30;
+    }
+    .sidebar-header {
+      padding: 20px 20px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .sidebar-brand { color: #fff; font-weight: 700; font-size: 17px; letter-spacing: -.2px; }
+    .sidebar-brand small { display: block; font-size: 11px; color: #64748b; font-weight: 400; margin-top: 1px; }
+    .nav-list { padding: 14px 12px; flex: 1; }
+    .nav-section { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: #475569; padding: 10px 10px 6px; font-weight: 600; }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      margin-bottom: 4px;
+      text-align: left;
+      transition: all .15s;
+    }
+    .nav-item:hover { background: var(--sidebar-hover); color: #f8fafc; }
+    .nav-item.active { background: var(--sidebar-active); color: #fff; box-shadow: 0 4px 12px rgba(37,99,235,.35); }
+    .nav-item-left { display: flex; align-items: center; gap: 10px; }
+    .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
+    .nav-count {
+      background: #ef4444;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .sidebar-links {
+      padding: 10px 12px;
+      border-top: 1px solid rgba(255,255,255,.07);
+      display: flex;
+      gap: 8px;
+    }
+    .sidebar-links a {
+      flex: 1;
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      text-decoration: none;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(255,255,255,.04);
+      transition: all .15s;
+    }
+    .sidebar-links a:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .sidebar-user {
+      padding: 14px 16px;
+      border-top: 1px solid rgba(255,255,255,.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .user-meta { overflow: hidden; }
+    .user-meta .name { color: #f8fafc; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-meta .sub { font-size: 11px; color: #64748b; }
+
+    /* ---------- Main Area ---------- */
+    .main {
+      margin-left: 244px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      background: rgba(255,255,255,.88);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .page-title { font-size: 18px; font-weight: 700; letter-spacing: -.3px; margin: 0; }
+    .page-desc { font-size: 12.5px; color: var(--text-secondary); margin: 2px 0 0; }
+    .content { padding: 22px 28px 36px; max-width: 1440px; width: 100%; }
+
+    /* ---------- KPI Grid ---------- */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 6px; letter-spacing: -.5px; }
+    .kpi-foot { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+    /* ---------- Cards & Tables ---------- */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .card-title { font-size: 14.5px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .card-body { padding: 16px 18px; }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) { .workspace-grid { grid-template-columns: 1fr; } }
+
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* ---------- Buttons & Inputs ---------- */
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all .15s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ghost { background: #fff; color: var(--text-secondary); border-color: var(--border); }
+    button.ghost:hover { background: #f8fafc; color: var(--text); border-color: #cbd5e1; }
+    button.success { background: var(--success); }
+    button.success:hover { background: #15803d; }
+    button.warn { background: var(--warn); }
+    button.warn:hover { background: #b45309; }
+    button.danger { background: var(--danger); }
+    button.danger:hover { background: #b91c1c; }
+    button.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    button.icon-btn { padding: 6px; background: rgba(255,255,255,.06); color: #94a3b8; }
+    button.icon-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+    select.ctrl, input.ctrl {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    select.ctrl:focus, input.ctrl:focus { border-color: var(--primary); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: .3px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    tbody tr { transition: background .12s; }
+    tbody tr:hover td { background: #f8fafc; }
+    tbody tr.selected td { background: var(--primary-soft) !important; }
+    tbody tr.overdue-row td { background: #fef2f2 !important; }
+
+    /* ---------- Badges & Pills ---------- */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .role-USER { background: #e0f2fe; color: #0369a1; }
+    .role-AGENT { background: #dcfce7; color: #15803d; }
+    .role-ADMIN { background: #fef3c7; color: #b45309; }
+    .prio-P0 { background: #fee2e2; color: #b91c1c; }
+    .prio-P1 { background: #ffedd5; color: #c2410c; }
+    .prio-P2 { background: #dbeafe; color: #1d4ed8; }
+    .prio-P3 { background: #f1f5f9; color: #475569; }
+    .st-PENDING { background: #fef3c7; color: #92400e; }
+    .st-IN_PROGRESS { background: #dbeafe; color: #1e40af; }
+    .st-WAITING_CONFIRM { background: #f3e8ff; color: #6b21a8; }
+    .st-ESCALATED { background: #fee2e2; color: #991b1b; }
+    .st-RESOLVED { background: #dcfce7; color: #166534; }
+    .st-CLOSED { background: #f1f5f9; color: #475569; }
+
+    /* ---------- Detail Inspector ---------- */
+    .inspector { position: sticky; top: 82px; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin: 12px 0;
+      font-size: 12.5px;
+    }
+    .meta-item span { display: block; color: var(--muted); font-size: 11px; }
+    .meta-item strong { color: var(--text); font-weight: 600; }
+    .content-box {
+      background: #f8fafc;
+      border-left: 3px solid var(--primary);
+      padding: 12px 14px;
+      border-radius: 0 8px 8px 0;
+      color: var(--text);
+      margin-bottom: 14px;
+      white-space: pre-wrap;
+    }
+    .section-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      margin: 18px 0 10px;
+    }
+    .timeline { position: relative; padding-left: 18px; }
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 4px;
+      bottom: 4px;
+      width: 2px;
+      background: #e2e8f0;
+    }
+    .tl-item { position: relative; margin-bottom: 12px; font-size: 12.5px; }
+    .tl-dot {
+      position: absolute;
+      left: -17px;
+      top: 4px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #bfdbfe;
+    }
+    .tl-dot.sys { background: var(--purple); box-shadow: 0 0 0 1px #ddd6fe; }
+    .comment-card {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .comment-card.internal { background: #fffbeb; border-color: #fde68a; }
+
+    /* ---------- Progress Bar ---------- */
+    .progress-wrap { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+    .progress-track { flex: 1; height: 7px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+
+    /* ---------- Modal ---------- */
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, .55);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.25);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .modal-body { padding: 18px 20px; }
+    .modal-foot {
+      padding: 12px 20px;
+      background: #f8fafc;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* ---------- Toast ---------- */
+    #toast {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 99;
+      box-shadow: var(--shadow-md);
+      display: none;
+      max-width: 400px;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+    .empty-state svg { width: 40px; height: 40px; margin-bottom: 8px; opacity: .45; }
+  </style>
+</head>
+<body>
+
+  <div id="toast"></div>
+
+  <!-- ==================== 1. 登录 / 注册视图 ==================== -->
+  <div id="authView" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="logo-mark">TF</div>
+        <div class="auth-title">TicketFlow</div>
+      </div>
+      <p class="auth-sub">企业级工单流转与 SLA 时效监控平台</p>
+      <div class="tech-pills">
+        <span class="tech-pill">Spring Boot 3</span>
+        <span class="tech-pill">MySQL 8 索引调优</span>
+        <span class="tech-pill">Redis 分布式锁/ZSet</span>
+        <span class="tech-pill">RabbitMQ 延迟队列</span>
+      </div>
+
+      <div class="auth-switch">
+        <button id="swLogin" class="active" onclick="setAuthMode('login')">账号登录</button>
+        <button id="swReg" onclick="setAuthMode('register')">新用户注册</button>
+      </div>
+
+      <div class="field">
+        <label>用户名</label>
+        <input id="authUsername" placeholder="请输入 3~32 位用户名" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <input id="authPassword" type="password" placeholder="请输入 6~32 位密码" autocomplete="current-password" />
+      </div>
+      <div class="field hidden" id="nicknameWrap">
+        <label>显示昵称</label>
+        <input id="authNickname" placeholder="例如：张三" />
+      </div>
+
+      <button id="authSubmitBtn" style="width:100%;padding:11px;font-size:14px;margin-top:4px;" onclick="submitAuth()">立即登录</button>
+      <p style="font-size:12px;color:#64748b;margin:14px 0 0;text-align:center;">
+        公开注册默认角色为 <b>USER</b>；测试坐席 / 管理员可在数据库 <code>t_user.role</code> 调整。
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 主控制台应用壳 ==================== -->
+  <div id="appView" class="app-shell hidden">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-mark" style="width:34px;height:34px;font-size:15px;">TF</div>
+        <div class="sidebar-brand">
+          TicketFlow
+          <small>SLA Workflow Console</small>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <div class="nav-section">核心业务</div>
+        <button class="nav-item active" data-tab="tickets" onclick="switchTab('tickets')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            工单工作台
+          </span>
+        </button>
+        <button class="nav-item" data-tab="sla" onclick="switchTab('sla')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            SLA 风险红榜
+          </span>
+        </button>
+        <button class="nav-item" data-tab="notifications" onclick="switchTab('notifications')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            站内通知
+          </span>
+          <span class="nav-count hidden" id="unreadBadge">0</span>
+        </button>
+
+        <div class="nav-section">数据洞察</div>
+        <button class="nav-item" data-tab="stats" onclick="switchTab('stats')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+            坐席绩效报表
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-links">
+        <a href="/swagger-ui.html" target="_blank">Swagger API</a>
+        <a href="/actuator/health" target="_blank">Health</a>
+      </div>
+
+      <div class="sidebar-user">
+        <div class="row" style="min-width:0;flex:1;">
+          <div class="avatar" id="sideAvatar">U</div>
+          <div class="user-meta">
+            <div class="name" id="sideUsername">-</div>
+            <div class="sub" id="sideRole">-</div>
+          </div>
+        </div>
+        <button class="icon-btn" title="退出切换账号" onclick="logout()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <div class="main">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title" id="topTitle">工单工作台</h1>
+          <p class="page-desc" id="topDesc">支持责任链校验、状态机流转、游标深分页与分布式锁并发抢单</p>
+        </div>
+        <div class="row">
+          <span class="pill" id="topRolePill"></span>
+          <button onclick="openCreateModal()">+ 提交新工单</button>
+        </div>
+      </div>
+
+      <div class="content">
+        <!-- ===== Tab 1: 工单工作台 ===== -->
+        <section id="tab-tickets">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">当前已加载工单 <span>游标分页</span></div>
+              <div class="kpi-val" id="kpiLoaded">0</div>
+              <div class="kpi-foot" id="kpiCursor">nextCursor: -</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">待受理 (PENDING) <span style="color:var(--warn)">●</span></div>
+              <div class="kpi-val" id="kpiPending" style="color:var(--warn)">0</div>
+              <div class="kpi-foot">当前列表中尚未被接单</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">处理中 (IN_PROGRESS) <span style="color:var(--primary)">●</span></div>
+              <div class="kpi-val" id="kpiProgress" style="color:var(--primary)">0</div>
+              <div class="kpi-foot">坐席正在跟进中</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">超时升级 (ESCALATED) <span style="color:var(--danger)">●</span></div>
+              <div class="kpi-val" id="kpiEscalated" style="color:var(--danger)">0</div>
+              <div class="kpi-foot">触发 RabbitMQ 延迟告警升级</div>
+            </div>
+          </div>
+
+          <div class="workspace-grid">
+            <!-- 左侧工单表格 -->
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">工单列表</h3>
+                <div class="row">
+                  <select class="ctrl" id="filterStatus" onchange="resetAndLoadTickets()">
+                    <option value="">全部状态</option>
+                    <option value="PENDING">PENDING · 待受理</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS · 处理中</option>
+                    <option value="WAITING_CONFIRM">WAITING_CONFIRM · 待确认</option>
+                    <option value="ESCALATED">ESCALATED · 已升级</option>
+                    <option value="RESOLVED">RESOLVED · 已解决</option>
+                    <option value="CLOSED">CLOSED · 已关闭</option>
+                  </select>
+                  <select class="ctrl" id="filterPriority" onchange="resetAndLoadTickets()">
+                    <option value="">全部优先级</option>
+                    <option value="P0">P0 · 紧急</option>
+                    <option value="P1">P1 · 高优</option>
+                    <option value="P2">P2 · 普通</option>
+                    <option value="P3">P3 · 低优</option>
+                  </select>
+                  <button class="ghost sm" onclick="resetAndLoadTickets()">刷新</button>
+                </div>
+              </div>
+              <div style="overflow-x:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>工单号</th>
+                      <th>标题</th>
+                      <th>优先级</th>
+                      <th>状态</th>
+                      <th>处理人</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ticketTableBody"></tbody>
+                </table>
+              </div>
+              <div class="card-header" style="border-top:1px solid var(--border);border-bottom:none;background:#f8fafc;">
+                <span style="font-size:12px;color:var(--text-secondary);" id="cursorInfo">已加载 0 条</span>
+                <button class="ghost sm" id="loadMoreBtn" onclick="loadMoreTickets()" disabled>游标加载下一页 (WHERE id &lt; lastId)</button>
+              </div>
+            </div>
+
+            <!-- 右侧详情面板 -->
+            <div class="card inspector" id="detailPanel">
+              <div class="card-body">
+                <div class="empty-state">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <div style="font-weight:600;color:var(--text-secondary);">点击左侧任意一行查看工单详情</div>
+                  <div style="font-size:12px;margin-top:4px;">支持 Redis Cache-Aside 读取、审计时间线与状态机流转</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Tab 2: SLA 风险红榜 ===== -->
+        <section id="tab-sla" class="hidden">
+          <div class="kpi-grid" id="slaPolicyCards"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">临近超时风险红榜 <span class="pill prio-P0">Redis ZSet 实时排序</span></h3>
+              <div class="row">
+                <span style="font-size:12px;color:var(--text-secondary);">预警窗口</span>
+                <input class="ctrl" id="slaMinutes" type="number" value="240" style="width:86px;" />
+                <span style="font-size:12px;color:var(--text-secondary);">分钟</span>
+                <button class="ghost sm" onclick="loadSlaRisk()">刷新榜单</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>工单号</th>
+                    <th>标题</th>
+                    <th>优先级</th>
+                    <th>状态</th>
+                    <th>首次响应死线</th>
+                    <th>倒计时 / 违约状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="slaRiskBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Tab 3: 站内通知 ===== -->
+        <section id="tab-notifications" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">我的站内通知 <span class="pill st-WAITING_CONFIRM">RabbitMQ 异步消费 + 唯一键幂等</span></h3>
+              <button class="ghost sm" onclick="loadNotifications()">刷新通知</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>标题</th>
+                    <th>通知内容</th>
+                    <th>阅读状态</th>
+                    <th>接收时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="notifyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Tab 4: 坐席绩效报表 ===== -->
+        <section id="tab-stats" class="hidden">
+          <div class="kpi-grid" id="statsKpiGrid"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">坐席绩效与 SLA 达标率 <span class="pill st-IN_PROGRESS">StatsMapper.xml 聚合 SQL</span></h3>
+              <div class="row">
+                <span style="font-size:12px;color:var(--text-secondary);">统计近</span>
+                <input class="ctrl" id="statsDays" type="number" value="30" style="width:80px;" />
+                <span style="font-size:12px;color:var(--text-secondary);">天</span>
+                <button class="ghost sm" onclick="loadStats()">重新统计</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>坐席</th>
+                    <th>接单总数</th>
+                    <th>已解决 / 关闭</th>
+                    <th>SLA 达标数</th>
+                    <th>SLA 达标率</th>
+                    <th>平均首次响应</th>
+                  </tr>
+                </thead>
+                <tbody id="statsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 提交新工单弹窗 ==================== -->
+  <div id="createModal" class="modal-mask hidden" onclick="if(event.target===this) closeCreateModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>提交新工单</h3>
+        <button class="ghost sm" onclick="closeCreateModal()">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>工单标题</label>
+          <input id="tkTitle" placeholder="例如：线上支付回调 504 超时故障" />
+        </div>
+        <div class="row" style="gap:12px;">
+          <div class="field" style="flex:1;">
+            <label>优先级（自动绑定 SLA 时限）</label>
+            <select id="tkPriority">
+              <option value="P0">P0 · 紧急 (15m响应 / 2h解决)</option>
+              <option value="P1">P1 · 高优 (60m响应 / 8h解决)</option>
+              <option value="P2" selected>P2 · 普通 (240m响应 / 24h解决)</option>
+              <option value="P3">P3 · 低优 (480m响应 / 48h解决)</option>
+            </select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label>所属技能组</label>
+            <select id="tkCategory">
+              <option value="1">1 · 基础架构与运维</option>
+              <option value="2">2 · 支付与账务</option>
+              <option value="3">3 · 通用客服支持</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>故障/需求详细描述（触发责任链敏感内容校验）</label>
+          <textarea id="tkContent" rows="4" placeholder="请描述问题复现步骤、影响范围或排查日志..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="ghost" onclick="closeCreateModal()">取消</button>
+        <button onclick="createTicket()">确认提交</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const TAB_META = {
+    tickets:       ['工单工作台',   '支持责任链校验、状态机流转、游标深分页与分布式锁并发抢单'],
+    sla:           ['SLA 风险红榜', '基于 Redis ZSet 毫秒级追踪已超时与临近违约工单，支持一键抢单'],
+    notifications: ['站内通知',     '由 RabbitMQ 异步消费落库，结合唯一键幂等表保障不丢不重'],
+    stats:         ['坐席绩效报表', '基于 MySQL 8 手写 XML 多表聚合 SQL 统计处理量与 SLA 达标率']
+  };
+
+  const GROUP_NAMES = {
+    1: '基础架构与运维',
+    2: '支付与账务',
+    3: '通用客服支持'
+  };
+
+  let authMode = 'login';
+  let token = localStorage.getItem('tf_token') || '';
+  let currentUser = null;
+  let userNameMap = {};
+  let ticketRows = [];
+  let nextCursor = null;
+  let hasMore = false;
+  let selectedTicketId = null;
+
+  function userName(id) {
+    if (id === null || id === undefined) return '未指派';
+    if (Number(id) === 0) return '系统 MQ';
+    return userNameMap[String(id)] || ('用户 #' + id);
+  }
+
+  function groupName(id) {
+    return GROUP_NAMES[Number(id)] || ('组 #' + id);
+  }
+
+  function toast(msg, type = 'ok') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.background = type === 'err' ? '#dc2626' : '#0f172a';
+    el.style.borderLeft = type === 'err' ? '4px solid #fca5a5' : '4px solid #22c55e';
+    el.style.display = 'block';
+    clearTimeout(window._t);
+    window._t = setTimeout(() => el.style.display = 'none', 3200);
+  }
+
+  async function api(path, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(path, { ...options, headers });
+    const json = await res.json();
+    if (json.code !== 200) {
+      toast(`[${json.code}] ${json.message}`, 'err');
+      throw new Error(json.message);
+    }
+    return json.data;
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    document.getElementById('swLogin').classList.toggle('active', mode === 'login');
+    document.getElementById('swReg').classList.toggle('active', mode === 'register');
+    document.getElementById('nicknameWrap').classList.toggle('hidden', mode === 'login');
+    document.getElementById('authSubmitBtn').textContent = mode === 'login' ? '立即登录' : '注册普通用户 (USER)';
+  }
+
+  async function submitAuth() {
+    const username = document.getElementById('authUsername').value.trim();
+    const password = document.getElementById('authPassword').value.trim();
+    const nickname = document.getElementById('authNickname').value.trim();
+    if (authMode === 'register') {
+      await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, password, nickname }) });
+      toast('注册成功！请直接登录');
+      setAuthMode('login');
+      return;
+    }
+    const data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    token = data.token;
+    localStorage.setItem('tf_token', token);
+    toast(`欢迎回来，${data.nickname}`);
+    await initSession();
+  }
+
+  function logout() {
+    token = '';
+    currentUser = null;
+    selectedTicketId = null;
+    localStorage.removeItem('tf_token');
+    document.getElementById('authView').classList.remove('hidden');
+    document.getElementById('appView').classList.add('hidden');
+    toast('已退出登录');
+  }
+
+  async function initSession() {
+    if (!token) return;
+    try {
+      currentUser = await api('/api/auth/me');
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+
+      document.getElementById('sideAvatar').textContent = (currentUser.username || 'U').slice(0, 1).toUpperCase();
+      document.getElementById('sideUsername').textContent = currentUser.username;
+      document.getElementById('sideRole').textContent = `ID: ${currentUser.userId} · ${currentUser.role}`;
+      const pill = document.getElementById('topRolePill');
+      pill.className = `pill role-${currentUser.role}`;
+      pill.innerHTML = `<span class="dot"></span>${currentUser.role}`;
+
+      try {
+        userNameMap = await api('/api/auth/users/summary') || {};
+      } catch (e) {
+        userNameMap = {};
+      }
+      resetAndLoadTickets();
+      refreshUnreadCount();
+    } catch (e) {
+      logout();
+    }
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+    });
+    ['tickets', 'sla', 'notifications', 'stats'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+    });
+    const [title, desc] = TAB_META[name];
+    document.getElementById('topTitle').textContent = title;
+    document.getElementById('topDesc').textContent = desc;
+
+    if (name === 'tickets') resetAndLoadTickets();
+    if (name === 'sla') { loadSlaPolicies(); loadSlaRisk(); }
+    if (name === 'notifications') loadNotifications();
+    if (name === 'stats') loadStats();
+  }
+
+  function openCreateModal() { document.getElementById('createModal').classList.remove('hidden'); }
+  function closeCreateModal() { document.getElementById('createModal').classList.add('hidden'); }
+
+  async function createTicket() {
+    const title = document.getElementById('tkTitle').value.trim();
+    const content = document.getElementById('tkContent').value.trim();
+    const priority = document.getElementById('tkPriority').value;
+    const categoryId = Number(document.getElementById('tkCategory').value);
+    const tk = await api('/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({ title, content, priority, categoryId })
+    });
+    document.getElementById('tkTitle').value = '';
+    document.getElementById('tkContent').value = '';
+    closeCreateModal();
+    toast(`工单 ${tk.ticketNo} 已提交（已绑定 SLA 并投递延迟队列）`);
+    switchTab('tickets');
+    loadDetail(tk.id);
+  }
+
+  async function resetAndLoadTickets() {
+    ticketRows = [];
+    nextCursor = null;
+    hasMore = false;
+    await fetchCursorPage();
+  }
+
+  async function loadMoreTickets() {
+    if (!hasMore) return;
+    await fetchCursorPage();
+  }
+
+  async function fetchCursorPage() {
+    const status = document.getElementById('filterStatus').value;
+    const priority = document.getElementById('filterPriority').value;
+    const q = new URLSearchParams({ pageSize: 15 });
+    if (status) q.set('status', status);
+    if (priority) q.set('priority', priority);
+    if (nextCursor !== null) q.set('lastId', nextCursor);
+
+    const page = await api('/api/tickets/cursor?' + q.toString());
+    ticketRows = ticketRows.concat(page.records || []);
+    nextCursor = page.nextCursor;
+    hasMore = page.hasMore;
+    renderTicketTable();
+  }
+
+  function renderTicketTable() {
+    document.getElementById('kpiLoaded').textContent = ticketRows.length;
+    document.getElementById('kpiCursor').textContent = nextCursor ? `nextCursor = ${nextCursor}` : '已到达列表末尾';
+    document.getElementById('kpiPending').textContent = ticketRows.filter(t => t.status === 'PENDING').length;
+    document.getElementById('kpiProgress').textContent = ticketRows.filter(t => t.status === 'IN_PROGRESS').length;
+    document.getElementById('kpiEscalated').textContent = ticketRows.filter(t => t.status === 'ESCALATED').length;
+
+    document.getElementById('cursorInfo').textContent =
+      `已加载 ${ticketRows.length} 条记录` + (hasMore ? ' · 仍有更多历史工单' : ' · 已加载完毕');
+    document.getElementById('loadMoreBtn').disabled = !hasMore;
+
+    const tbody = document.getElementById('ticketTableBody');
+    if (ticketRows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无符合条件的工单</td></tr>';
+      return;
+    }
+    tbody.innerHTML = ticketRows.map(t => `
+      <tr class="${t.id === selectedTicketId ? 'selected' : ''}" style="cursor:pointer;" onclick="loadDetail(${t.id})">
+        <td><b>#${t.id}</b><div style="font-size:11.5px;color:var(--muted);">${t.ticketNo}</div></td>
+        <td style="font-weight:500;">${escapeHtml(t.title)}</td>
+        <td><span class="pill prio-${t.priority}">${t.priority}</span></td>
+        <td><span class="pill st-${t.status}"><span class="dot"></span>${t.status}</span></td>
+        <td style="color:var(--text-secondary);white-space:nowrap;">${t.assigneeId ? escapeHtml(userName(t.assigneeId)) : '<span style="color:var(--muted);">待受理</span>'}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function loadDetail(id) {
+    selectedTicketId = id;
+    renderTicketTable();
+    const d = await api(`/api/tickets/${id}`);
+    const t = d.ticket;
+    const role = currentUser.role;
+
+    let actionHtml = '<div class="row" style="margin-top:4px;">';
+    if (role === 'AGENT' || role === 'ADMIN') {
+      actionHtml += `<button class="sm success" onclick="grabTicket(${t.id})">分布式锁抢单</button>`;
+      actionHtml += `<button class="sm" onclick="transitTicket(${t.id}, 'RESOLVE')">提交解决</button>`;
+    }
+    if (role === 'ADMIN') {
+      actionHtml += `
+        <select id="assignStrategy" class="ctrl" style="padding:4px 8px;font-size:12px;">
+          <option value="LEAST_LOAD">最少负载</option>
+          <option value="ROUND_ROBIN">轮询分派</option>
+          <option value="GROUP_MATCH">技能组匹配</option>
+        </select>
+        <button class="sm warn" onclick="assignTicket(${t.id})">策略派单</button>
+        <button class="sm danger" onclick="transitTicket(${t.id}, 'ESCALATE')">升级</button>
+      `;
+    }
+    actionHtml += `<button class="sm success" onclick="transitTicket(${t.id}, 'CONFIRM')">确认解决</button>`;
+    actionHtml += `<button class="sm warn" onclick="transitTicket(${t.id}, 'REOPEN')">打回重开</button>`;
+    actionHtml += `<button class="sm ghost" onclick="transitTicket(${t.id}, 'CLOSE')">关闭</button>`;
+    actionHtml += '</div>';
+
+    const eventsHtml = (d.events || []).map(e => `
+      <div class="tl-item">
+        <span class="tl-dot ${e.operatorId === 0 ? 'sys' : ''}"></span>
+        <div>
+          <b>${e.action}</b>
+          <span style="color:var(--text-secondary);"> ${e.fromStatus || 'INIT'} → ${e.toStatus}</span>
+          ${e.operatorId === 0 ? '<span class="pill st-WAITING_CONFIRM" style="margin-left:6px;padding:1px 6px;">系统 MQ</span>' : `<span style="color:var(--muted);margin-left:6px;">${escapeHtml(userName(e.operatorId))}</span>`}
+        </div>
+        <div style="color:var(--muted);font-size:11.5px;">${fmtTime(e.createdAt)}${e.remark ? ' · ' + escapeHtml(e.remark) : ''}</div>
+      </div>
+    `).join('');
+
+    const commentsHtml = (d.comments || []).map(c => `
+      <div class="comment-card ${c.isInternal ? 'internal' : ''}">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:4px;">
+          <span><b>${escapeHtml(userName(c.userId))}</b> ${c.isInternal ? '<span class="pill role-ADMIN" style="padding:1px 6px;margin-left:4px;">内部备注</span>' : ''}</span>
+          <span>${fmtTime(c.createdAt)}</span>
+        </div>
+        <div>${escapeHtml(c.content)}</div>
+      </div>
+    `).join('') || '<div style="font-size:12.5px;color:var(--muted);">暂无沟通记录</div>';
+
+    document.getElementById('detailPanel').innerHTML = `
+      <div class="card-header">
+        <div>
+          <div style="font-size:11.5px;color:var(--muted);">${t.ticketNo} · 乐观锁 v${t.version}</div>
+          <h3 class="card-title" style="margin-top:2px;">#${t.id} ${escapeHtml(t.title)}</h3>
+        </div>
+        <span class="pill st-${t.status}"><span class="dot"></span>${t.status}</span>
+      </div>
+      <div class="card-body">
+        <div class="content-box">${escapeHtml(t.content)}</div>
+
+        <div class="meta-grid">
+          <div class="meta-item"><span>优先级 / 技能组</span><strong>${t.priority} · ${escapeHtml(groupName(t.categoryId))}</strong></div>
+          <div class="meta-item"><span>提单人 / 处理人</span><strong>${escapeHtml(userName(t.creatorId))} / ${escapeHtml(userName(t.assigneeId))}</strong></div>
+          <div class="meta-item"><span>首次响应死线</span><strong>${fmtTime(t.firstResponseDueAt)}</strong></div>
+          <div class="meta-item"><span>解决截止死线</span><strong>${fmtTime(t.resolveDueAt)}</strong></div>
+        </div>
+
+        <div class="section-label">状态机与派单操作</div>
+        ${actionHtml}
+
+        <div class="section-label">审计流转时间线</div>
+        <div class="timeline">${eventsHtml}</div>
+
+        <div class="section-label">沟通与内部备注</div>
+        ${commentsHtml}
+        <div style="margin-top:10px;">
+          <textarea id="commentInput" class="ctrl" style="width:100%;" rows="2" placeholder="输入处理进展或回复..."></textarea>
+          <div class="row" style="justify-content:space-between;margin-top:8px;">
+            ${role !== 'USER' ? '<label style="font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="commentInternal" /> 仅坐席/管理员内部可见</label>' : '<span></span>'}
+            <button class="sm" onclick="addComment(${t.id})">发送评论</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function grabTicket(id) {
+    await api(`/api/tickets/${id}/grab`, { method: 'POST' });
+    toast('抢单成功（Redis 分布式锁 + 乐观锁验证通过）');
+    resetAndLoadTickets();
+    loadDetail(id);
+    refreshUnreadCount();
+  }
+
+  async function assignTicket(id) {
+    const strategyType = document.getElementById('assignStrategy').value;
+    await api(`/api/tickets/${id}/assign`, { method: 'POST', body: JSON.stringify({ strategyType }) });
+    toast(`策略 [${strategyType}] 分派成功`);
+    resetAndLoadTickets();
+    loadDetail(id);
+  }
+
+  async function transitTicket(id, action) {
+    const remark = prompt(`执行状态流转 [${action}]，可输入审计备注（可选）：`, '') ?? '';
+    await api(`/api/tickets/${id}/transition`, { method: 'POST', body: JSON.stringify({ action, remark }) });
+    toast(`状态流转 [${action}] 成功`);
+    resetAndLoadTickets();
+    loadDetail(id);
+  }
+
+  async function addComment(id) {
+    const content = document.getElementById('commentInput').value.trim();
+    if (!content) return toast('请输入评论内容', 'err');
+    const internalEl = document.getElementById('commentInternal');
+    const isInternal = internalEl ? internalEl.checked : false;
+    await api(`/api/tickets/${id}/comments`, { method: 'POST', body: JSON.stringify({ content, isInternal }) });
+    toast('评论已发送');
+    loadDetail(id);
+  }
+
+  async function loadSlaPolicies() {
+    const list = await api('/api/sla/policies');
+    document.getElementById('slaPolicyCards').innerHTML = (list || []).map(p => `
+      <div class="kpi-card">
+        <div class="kpi-label">SLA 等级 <span class="pill prio-${p.priority}">${p.priority}</span></div>
+        <div class="kpi-val">${p.firstResponseMinutes}<span style="font-size:13px;font-weight:500;color:var(--muted);"> 分钟响应</span></div>
+        <div class="kpi-foot">解决时限 ${p.resolveMinutes}m · 提前 ${p.warnBeforeMinutes}m 预警</div>
+      </div>
+    `).join('');
+  }
+
+  async function loadSlaRisk() {
+    const mins = Number(document.getElementById('slaMinutes').value) || 240;
+    const list = await api(`/api/sla/risk-list?withinMinutes=${mins}&limit=30`);
+    const tbody = document.getElementById('slaRiskBody');
+    if (!list || list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">当前时间窗口内无待响应风险工单</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(r => `
+      <tr class="${r.overdue ? 'overdue-row' : ''}">
+        <td><b>#${r.ticketId}</b><div style="font-size:11.5px;color:var(--muted);">${r.ticketNo}</div></td>
+        <td style="font-weight:500;">${escapeHtml(r.title)}</td>
+        <td><span class="pill prio-${r.priority}">${r.priority}</span></td>
+        <td><span class="pill st-${r.status}"><span class="dot"></span>${r.status}</span></td>
+        <td style="color:var(--text-secondary);">${fmtTime(r.firstResponseDueAt)}</td>
+        <td>${r.overdue
+          ? `<span class="pill prio-P0">已超时 ${Math.abs(r.remainingMinutes)} 分钟</span>`
+          : `<span class="pill prio-P1">剩余 ${r.remainingMinutes} 分钟</span>`}
+        </td>
+        <td><button class="sm success" onclick="quickGrabFromRisk(${r.ticketId})">立即抢单</button></td>
+      </tr>
+    `).join('');
+  }
+
+  async function quickGrabFromRisk(id) {
+    await api(`/api/tickets/${id}/grab`, { method: 'POST' });
+    toast(`已接单处理 #${id}`);
+    loadSlaRisk();
+  }
+
+  async function refreshUnreadCount() {
+    try {
+      const page = await api('/api/notifications?pageNum=1&pageSize=50');
+      const unread = (page.records || []).filter(n => !n.isRead).length;
+      const badge = document.getElementById('unreadBadge');
+      badge.textContent = unread;
+      badge.classList.toggle('hidden', unread === 0);
+    } catch (e) {}
+  }
+
+  async function loadNotifications() {
+    const page = await api('/api/notifications?pageNum=1&pageSize=30');
+    const records = page.records || [];
+    const unread = records.filter(n => !n.isRead).length;
+    const badge = document.getElementById('unreadBadge');
+    badge.textContent = unread;
+    badge.classList.toggle('hidden', unread === 0);
+
+    const tbody = document.getElementById('notifyTableBody');
+    if (records.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无站内通知</td></tr>';
+      return;
+    }
+    tbody.innerHTML = records.map(n => `
+      <tr>
+        <td style="color:var(--muted);">#${n.id}</td>
+        <td style="font-weight:600;">${escapeHtml(n.title)}</td>
+        <td>${escapeHtml(n.content)}</td>
+        <td>${n.isRead ? '<span class="pill st-CLOSED">已读</span>' : '<span class="pill prio-P0"><span class="dot"></span>未读</span>'}</td>
+        <td style="color:var(--text-secondary);">${fmtTime(n.createdAt)}</td>
+        <td>${n.isRead ? '-' : `<button class="ghost sm" onclick="markRead(${n.id})">标为已读</button>`}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function markRead(id) {
+    await api(`/api/notifications/${id}/read`, { method: 'POST' });
+    toast('已标为已读');
+    loadNotifications();
+  }
+
+  async function loadStats() {
+    const days = Number(document.getElementById('statsDays').value) || 30;
+    const list = await api(`/api/stats/agent-performance?days=${days}`);
+    const totalHandled = (list || []).reduce((a, b) => a + Number(b.totalHandled || 0), 0);
+    const totalResolved = (list || []).reduce((a, b) => a + Number(b.resolvedCount || 0), 0);
+    const avgRate = list && list.length
+      ? (list.reduce((a, b) => a + Number(b.slaComplianceRate || 0), 0) / list.length).toFixed(1)
+      : '0.0';
+    const avgResp = list && list.length
+      ? (list.reduce((a, b) => a + Number(b.avgFirstResponseMinutes || 0), 0) / list.length).toFixed(1)
+      : '0.0';
+
+    document.getElementById('statsKpiGrid').innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">统计周期总接单量</div><div class="kpi-val">${totalHandled.toLocaleString()}</div><div class="kpi-foot">近 ${days} 天全坐席合计</div></div>
+      <div class="kpi-card"><div class="kpi-label">已解决 / 已关闭</div><div class="kpi-val" style="color:var(--success)">${totalResolved.toLocaleString()}</div><div class="kpi-foot">完成闭环工单数</div></div>
+      <div class="kpi-card"><div class="kpi-label">平均 SLA 达标率</div><div class="kpi-val" style="color:var(--primary)">${avgRate}%</div><div class="kpi-foot">首次响应按期达标均值</div></div>
+      <div class="kpi-card"><div class="kpi-label">平均首次响应耗时</div><div class="kpi-val">${avgResp}<span style="font-size:13px;font-weight:500;color:var(--muted);"> 分钟</span></div><div class="kpi-foot">TIMESTAMPDIFF 实时聚合</div></div>
+    `;
+
+    const tbody = document.getElementById('statsTableBody');
+    if (!list || list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无统计数据</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(s => {
+      const rate = Number(s.slaComplianceRate || 0);
+      const color = rate >= 80 ? '#16a34a' : (rate >= 60 ? '#d97706' : '#dc2626');
+      return `
+        <tr>
+          <td><b>${escapeHtml(s.nickname)}</b> <span style="color:var(--muted);font-size:12px;">(ID: ${s.agentId})</span></td>
+          <td style="font-weight:600;">${Number(s.totalHandled).toLocaleString()}</td>
+          <td>${Number(s.resolvedCount).toLocaleString()}</td>
+          <td>${Number(s.slaMetCount).toLocaleString()}</td>
+          <td>
+            <div class="progress-wrap">
+              <div class="progress-track"><div class="progress-fill" style="width:${Math.min(rate, 100)}%;background:${color};"></div></div>
+              <b style="width:46px;text-align:right;">${rate}%</b>
+            </div>
+          </td>
+          <td>${s.avgFirstResponseMinutes} 分钟</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function fmtTime(t) { return t ? String(t).replace('T', ' ').slice(0, 19) : '-'; }
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  initSession();
+</script>
+</body>
+</html>
