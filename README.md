@@ -4,6 +4,18 @@
 
 ---
 
+## 系统界面预览
+
+| 工单工作台（游标分页 + 状态机 + 审计流水） | SLA 风险红榜（Redis ZSet 实时监控） |
+| :---: | :---: |
+| ![工单工作台](docs/benchmark/ui-dashboard.png) | ![SLA 风险红榜](docs/benchmark/ui-stats01.png) |
+
+| 站内通知（RabbitMQ 异步消费 + 幂等） | 坐席绩效报表（XML 多表聚合 SQL） |
+| :---: | :---: |
+| ![站内通知](docs/benchmark/ui-stats02.png) | ![坐席绩效报表](docs/benchmark/ui-stats03.png) |
+
+---
+
 ## 一、系统架构
 
 ```mermaid
