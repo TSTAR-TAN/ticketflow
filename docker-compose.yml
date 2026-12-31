@@ -55,24 +55,37 @@ services:
       timeout: 5s
       retries: 10
 
-  # Day 9 打包应用后取消下面注释即可一键启动全套服务
-  # app:
-  #   build: .
-  #   container_name: ticketflow-app
-  #   restart: unless-stopped
-  #   depends_on:
-  #     mysql:
-  #       condition: service_healthy
-  #     redis:
-  #       condition: service_healthy
-  #     rabbitmq:
-  #       condition: service_healthy
-  #   environment:
-  #     DB_HOST: mysql
-  #     REDIS_HOST: redis
-  #     RABBITMQ_HOST: rabbitmq
-  #   ports:
-  #     - "8080:8080"
+  app:
+    build: .
+    container_name: ticketflow-app
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ticketflow
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mysql_data:
