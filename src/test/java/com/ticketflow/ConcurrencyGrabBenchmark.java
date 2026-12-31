@@ -14,19 +14,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Day 7 并发抢单压测小工具（无需额外安装工具，在 IDEA 直接右键 Run main() 即可模拟 100 线程同时抢单）
- *
- * 使用步骤：
- * 1. 确保 TicketFlowApplication 正在运行；
- * 2. 创建一个新的 PENDING 工单，把它的 id 填到下方 TICKET_ID；
- * 3. 登录一个 AGENT 或 ADMIN 账号，把 token 填到下方 AGENT_TOKEN；
- * 4. 右键运行本类 main()，观察结果：成功数应严格为 1，冲突数(409)应为 99！
+ * 100 线程并发抢单压测：验证 Redis 分布式锁 + MySQL 乐观锁下仅 1 个请求成功（200），其余返回冲突（409）。
  */
 public class ConcurrencyGrabBenchmark {
 
     private static final String BASE_URL = "http://localhost:8080";
-    private static final long TICKET_ID = 1L;          // 改成你新建的 PENDING 工单 ID
-    private static final String AGENT_TOKEN = "REPLACE_WITH_YOUR_AGENT_TOKEN"; // 改成 AGENT/ADMIN 的 JWT
+    private static final long TICKET_ID = 1L;
+    private static final String AGENT_TOKEN = "REPLACE_WITH_YOUR_AGENT_TOKEN";
     private static final int THREADS = 100;
 
     public static void main(String[] args) throws InterruptedException {
