@@ -16,6 +16,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -62,5 +65,19 @@ public class AuthService {
             throw new BizException(ErrorCode.UNAUTHORIZED);
         }
         return user;
+    }
+
+    /**
+     * 批量返回 userId -> nickname 脱敏映射，供前端展示处理人/操作人昵称，避免工单列表大表 JOIN 或 N+1 查询
+     */
+    public Map<Long, String> userNicknameMap() {
+        return userMapper.selectList(new LambdaQueryWrapper<User>()
+                        .select(User::getId, User::getNickname, User::getUsername))
+                .stream()
+                .collect(Collectors.toMap(
+                        User::getId,
+                        u -> (u.getNickname() != null && !u.getNickname().isBlank()) ? u.getNickname() : u.getUsername(),
+                        (a, b) -> a
+                ));
     }
 }
